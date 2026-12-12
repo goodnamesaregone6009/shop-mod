@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "shop",
+  "version": "${version}",
+  "name": "Shop",
+  "description": "Singleplayer /shop chest GUI. Ops edit items and prices in-game.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "main": [ "com.example.shop.ShopMod" ] },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
