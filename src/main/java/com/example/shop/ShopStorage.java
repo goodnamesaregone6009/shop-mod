@@ -17,21 +17,22 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Shop entries and currency, saved to <world>/shop.json */
+/** Shop entries and default currency, saved to <world>/shop.json */
 public final class ShopStorage {
-    public record Entry(ItemStack item, int price) {}
+    /** currency == null means "use the shop's default currency". price == 0 means free. */
+    public record Entry(ItemStack item, int price, ItemStack currency) {}
 
     public static final int MAX_ENTRIES = 54;
     private static final Logger LOGGER = LoggerFactory.getLogger("shop");
     private static final List<Entry> ENTRIES = new ArrayList<>();
-    private static ItemStack currency = new ItemStack(Items.DIAMOND);
+    private static ItemStack defaultCurrency = new ItemStack(Items.DIAMOND);
     private static boolean loaded = false;
 
     private ShopStorage() {}
 
     public static void clearCache() {
         ENTRIES.clear();
-        currency = new ItemStack(Items.DIAMOND);
+        defaultCurrency = new ItemStack(Items.DIAMOND);
         loaded = false;
     }
 
@@ -42,13 +43,18 @@ public final class ShopStorage {
 
     public static ItemStack currency(MinecraftServer server) {
         ensureLoaded(server);
-        return currency;
+        return defaultCurrency;
     }
 
-    public static boolean add(MinecraftServer server, ItemStack item, int price) {
+    /** The currency an entry is actually paid in. */
+    public static ItemStack currencyFor(MinecraftServer server, Entry entry) {
+        return entry.currency() != null ? entry.currency() : currency(server);
+    }
+
+    public static boolean add(MinecraftServer server, ItemStack item, int price, ItemStack currency) {
         ensureLoaded(server);
         if (ENTRIES.size() >= MAX_ENTRIES) return false;
-        ENTRIES.add(new Entry(item, price));
+        ENTRIES.add(new Entry(item, price, currency));
         save(server);
         return true;
     }
@@ -63,7 +69,7 @@ public final class ShopStorage {
 
     public static void setCurrency(MinecraftServer server, ItemStack stack) {
         ensureLoaded(server);
-        currency = stack;
+        defaultCurrency = stack;
         save(server);
     }
 
@@ -80,14 +86,19 @@ public final class ShopStorage {
             var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
             JsonObject root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             if (root.has("currency")) {
-                ItemStack.CODEC.parse(ops, root.get("currency")).result().ifPresent(s -> currency = s);
+                ItemStack.CODEC.parse(ops, root.get("currency")).result().ifPresent(s -> defaultCurrency = s);
             }
             if (root.has("entries")) {
                 for (JsonElement element : root.getAsJsonArray("entries")) {
                     JsonObject o = element.getAsJsonObject();
                     int price = o.get("price").getAsInt();
+                    ItemStack entryCurrency = null;
+                    if (o.has("currency")) {
+                        entryCurrency = ItemStack.CODEC.parse(ops, o.get("currency")).result().orElse(null);
+                    }
+                    final ItemStack c = entryCurrency;
                     ItemStack.CODEC.parse(ops, o.get("item")).result()
-                        .ifPresent(s -> ENTRIES.add(new Entry(s, price)));
+                        .ifPresent(s -> ENTRIES.add(new Entry(s, price, c)));
                 }
             }
         } catch (Exception e) {
@@ -100,12 +111,15 @@ public final class ShopStorage {
         try {
             var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
             JsonObject root = new JsonObject();
-            ItemStack.CODEC.encodeStart(ops, currency).result().ifPresent(j -> root.add("currency", j));
+            ItemStack.CODEC.encodeStart(ops, defaultCurrency).result().ifPresent(j -> root.add("currency", j));
             JsonArray array = new JsonArray();
             for (Entry e : ENTRIES) {
                 JsonObject o = new JsonObject();
                 ItemStack.CODEC.encodeStart(ops, e.item()).result().ifPresent(j -> o.add("item", j));
                 o.addProperty("price", e.price());
+                if (e.currency() != null) {
+                    ItemStack.CODEC.encodeStart(ops, e.currency()).result().ifPresent(j -> o.add("currency", j));
+                }
                 array.add(o);
             }
             root.add("entries", array);
