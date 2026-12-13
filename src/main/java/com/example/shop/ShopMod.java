@@ -39,7 +39,7 @@ public class ShopMod implements ModInitializer {
                         .then(Commands.argument("currency", ItemArgument.item(buildContext))
                             .executes(ctx -> add(ctx.getSource(),
                                 IntegerArgumentType.getInteger(ctx, "price"),
-                                ItemArgument.getItem(ctx, "currency").createItemStack(1, false))))))
+                                ItemArgument.getItem(ctx, "currency").createItemStack(1))))))
                 .then(Commands.literal("remove")
                     .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                     .executes(ctx -> open(ctx.getSource(), true)))
