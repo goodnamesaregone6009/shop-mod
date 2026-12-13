@@ -37,13 +37,17 @@ public class ShopMenu extends ChestMenu {
 
     private void refresh() {
         display.clearContent();
-        ItemStack currency = ShopStorage.currency(server);
         List<ShopStorage.Entry> entries = ShopStorage.entries(server);
         for (int i = 0; i < entries.size() && i < SIZE; i++) {
             ShopStorage.Entry e = entries.get(i);
             ItemStack shown = e.item().copy();
             List<Component> lore = new ArrayList<>();
-            lore.add(Component.literal("Price: " + e.price() + " x ").append(currency.getHoverName()));
+            if (e.price() <= 0) {
+                lore.add(Component.literal("Free"));
+            } else {
+                lore.add(Component.literal("Price: " + e.price() + " x ")
+                    .append(ShopStorage.currencyFor(server, e).getHoverName()));
+            }
             if (editMode) {
                 lore.add(Component.literal("Click to remove from shop"));
             }
@@ -84,9 +88,10 @@ public class ShopMenu extends ChestMenu {
         List<ShopStorage.Entry> entries = ShopStorage.entries(server);
         if (slot >= entries.size()) return;
         ShopStorage.Entry entry = entries.get(slot);
-        ItemStack currency = ShopStorage.currency(server);
+        ItemStack currency = ShopStorage.currencyFor(server, entry);
+        boolean free = entry.price() <= 0;
 
-        if (count(player, currency) < entry.price()) {
+        if (!free && count(player, currency) < entry.price()) {
             player.sendSystemMessage(Component.literal("You need " + entry.price() + " x ")
                 .append(currency.getHoverName()).append(Component.literal(".")));
             return;
@@ -102,10 +107,12 @@ public class ShopMenu extends ChestMenu {
             return;
         }
 
-        removeFromInventory(player, currency, entry.price());
+        if (!free) {
+            removeFromInventory(player, currency, entry.price());
+        }
         player.level().playSound(null, player.blockPosition(),
             SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0f, 1.0f);
-        player.sendSystemMessage(Component.literal("Bought " + entry.item().getCount() + " x ")
+        player.sendSystemMessage(Component.literal((free ? "Got " : "Bought ") + entry.item().getCount() + " x ")
             .append(entry.item().getHoverName()).append(Component.literal(".")));
     }
 
